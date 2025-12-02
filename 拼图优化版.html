@@ -1,0 +1,1011 @@
+# 修复拼图拖动跟随问题
+
+问题在于拖动时拼图块没有跟随鼠标移动。我修改了拖拽逻辑，让拼图块在拖动过程中正确跟随鼠标/触摸移动。
+
+```html
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>趣味拼图</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 12px;
+            color: #333;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 15px;
+            width: 100%;
+            max-width: 700px;
+        }
+        
+        .title {
+            font-size: 2.2rem;
+            color: white;
+            text-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+            animation: titleGlow 3s infinite alternate;
+            background: linear-gradient(45deg, #ffd700, #ffed4e, #ffd700);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            font-weight: 800;
+        }
+        
+        @keyframes titleGlow {
+            0% { text-shadow: 0 0 10px rgba(255, 215, 0, 0.7); }
+            100% { text-shadow: 0 0 25px rgba(255, 215, 0, 0.9), 0 0 35px rgba(255, 215, 0, 0.6); }
+        }
+        
+        .subtitle {
+            color: rgba(255, 255, 255, 0.85);
+            font-size: 0.95rem;
+            margin-bottom: 12px;
+        }
+        
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+            padding: 15px;
+            width: 100%;
+            max-width: 700px;
+            margin-bottom: 20px;
+        }
+        
+        .upload-section {
+            width: 100%;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+        
+        .file-label {
+            display: inline-block;
+            padding: 12px 25px;
+            background: linear-gradient(to right, #4776E6, #8E54E9);
+            color: white;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        .file-label:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+        }
+        
+        .file-label:active {
+            transform: translateY(1px);
+        }
+        
+        #fileInput {
+            display: none;
+        }
+        
+        .controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin-bottom: 15px;
+            width: 100%;
+            gap: 12px;
+        }
+        
+        .nav-btn {
+            padding: 8px 18px;
+            background: linear-gradient(to right, #FF416C, #FF4B2B);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 90px;
+        }
+        
+        .nav-btn:hover:not(:disabled) {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+        }
+        
+        .nav-btn:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+        
+        .nav-btn:disabled {
+            background: #cccccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .counter {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #333;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 6px 15px;
+            border-radius: 50px;
+            min-width: 90px;
+            text-align: center;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+        }
+        
+        .puzzle-area-container {
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            margin-bottom: 15px;
+            position: relative;
+        }
+        
+        .puzzle-area {
+            width: 360px;
+            height: 480px;
+            position: relative;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+            background: #f0f0f0;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 1px;
+            padding: 1px;
+        }
+        
+        .puzzle-piece {
+            background-size: 360px 480px;
+            background-repeat: no-repeat;
+            border: 1.5px solid white;
+            cursor: grab;
+            transition: transform 0.2s ease;
+            border-radius: 3px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        
+        .puzzle-piece:hover {
+            transform: scale(1.02);
+            z-index: 10;
+        }
+        
+        .puzzle-piece.dragging {
+            cursor: grabbing;
+            z-index: 1000;
+            opacity: 0.9;
+            transform: scale(1.05);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+            transition: none;
+        }
+        
+        .complete-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border-radius: 10px;
+            z-index: 50;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.5s ease;
+        }
+        
+        .complete-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .complete-image {
+            max-width: 90%;
+            max-height: 70%;
+            object-fit: contain;
+            border-radius: 8px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            margin-bottom: 15px;
+        }
+        
+        .complete-text {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #4776E6;
+            text-align: center;
+            margin-bottom: 15px;
+        }
+        
+        .continue-btn {
+            padding: 10px 25px;
+            background: linear-gradient(to right, #FF416C, #FF4B2B);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        .continue-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+        }
+        
+        .instructions {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 12px;
+            border-radius: 12px;
+            margin-top: 12px;
+            width: 100%;
+            max-width: 700px;
+            text-align: center;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+        
+        .instructions h3 {
+            color: #4776E6;
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+        }
+        
+        .instructions p {
+            color: #555;
+            line-height: 1.4;
+            font-size: 0.85rem;
+            margin-bottom: 5px;
+        }
+        
+        .highlight {
+            color: #FF416C;
+            font-weight: 600;
+        }
+        
+        /* 成功弹窗样式 */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .modal {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            width: 90%;
+            max-width: 400px;
+            border-radius: 18px;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+            transform: translateY(30px) scale(0.9);
+            transition: all 0.4s ease;
+        }
+        
+        .modal-overlay.active .modal {
+            transform: translateY(0) scale(1);
+        }
+        
+        .modal-header {
+            background: linear-gradient(to right, #4776E6, #8E54E9);
+            color: white;
+            padding: 18px;
+            text-align: center;
+        }
+        
+        .modal-header h2 {
+            font-size: 1.8rem;
+            text-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+            animation: shake 0.5s infinite alternate;
+        }
+        
+        @keyframes shake {
+            0% { transform: translateX(-2px); }
+            25% { transform: translateX(2px); }
+            50% { transform: translateX(-2px); }
+            75% { transform: translateX(2px); }
+            100% { transform: translateX(0); }
+        }
+        
+        .modal-content {
+            padding: 22px;
+            text-align: center;
+        }
+        
+        .modal-content p {
+            font-size: 1.1rem;
+            margin-bottom: 18px;
+            color: #333;
+            line-height: 1.4;
+        }
+        
+        .modal-image {
+            width: 100%;
+            max-height: 200px;
+            object-fit: contain;
+            border-radius: 8px;
+            margin-bottom: 18px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        .modal-btn {
+            padding: 10px 30px;
+            background: linear-gradient(to right, #FF416C, #FF4B2B);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 1rem;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        .modal-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+        }
+        
+        .modal-btn:active {
+            transform: translateY(1px);
+        }
+        
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            .puzzle-area {
+                width: 300px;
+                height: 400px;
+            }
+            
+            .puzzle-piece {
+                background-size: 300px 400px;
+            }
+            
+            .title {
+                font-size: 1.8rem;
+            }
+            
+            .controls {
+                flex-wrap: wrap;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .puzzle-area {
+                width: 270px;
+                height: 360px;
+            }
+            
+            .puzzle-piece {
+                background-size: 270px 360px;
+            }
+            
+            .title {
+                font-size: 1.6rem;
+            }
+            
+            .nav-btn {
+                min-width: 80px;
+                padding: 7px 14px;
+                font-size: 0.85rem;
+            }
+            
+            .counter {
+                font-size: 1rem;
+                min-width: 80px;
+                padding: 5px 10px;
+            }
+            
+            .instructions p {
+                font-size: 0.8rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1 class="title">趣味拼图</h1>
+        <p class="subtitle">上传图片，分割成十二宫格，打乱顺序后重新拼图！</p>
+    </div>
+    
+    <div class="game-container">
+        <div class="upload-section">
+            <label for="fileInput" class="file-label">
+                <span>📁 选择多张图片</span>
+            </label>
+            <input type="file" id="fileInput" accept="image/*" multiple>
+        </div>
+        
+        <div class="controls">
+            <button id="prevBtn" class="nav-btn" disabled>◀ 上一张</button>
+            <div id="counter" class="counter">0/0</div>
+            <button id="nextBtn" class="nav-btn" disabled>下一张 ▶</button>
+        </div>
+        
+        <div class="puzzle-area-container">
+            <div id="puzzleArea" class="puzzle-area">
+                <div id="placeholder" style="display: flex; justify-content: center; align-items: center; height: 100%; color: #777; font-size: 1rem; grid-column: 1 / -1; grid-row: 1 / -1;">
+                    请上传图片开始拼图游戏
+                </div>
+            </div>
+            
+            <!-- 拼图完成后的完整图片展示层 -->
+            <div id="completeOverlay" class="complete-overlay">
+                <img id="completeImage" class="complete-image" src="" alt="完整图片">
+                <div id="completeText" class="complete-text">拼图成功！</div>
+                <button id="continueBtn" class="continue-btn">继续下一张</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="instructions">
+        <h3>游戏说明</h3>
+        <p>1. 点击上方按钮选择多张图片上传</p>
+        <p>2. 图片会自动被分割成12块并随机打乱顺序</p>
+        <p>3. <span class="highlight">点击并拖动拼图块到相邻位置进行交换</span>，尝试还原图片</p>
+        <p>4. 使用左右按钮切换不同图片进行拼图</p>
+        <p class="highlight">提示：记住每张图片分割前的样子有助于快速完成拼图！</p>
+    </div>
+    
+    <!-- 成功弹窗 -->
+    <div id="successModal" class="modal-overlay">
+        <div class="modal">
+            <div class="modal-header">
+                <h2>🎉 拼图成功！</h2>
+            </div>
+            <div class="modal-content">
+                <img id="modalImage" class="modal-image" src="" alt="完整图片">
+                <p id="successMessage">恭喜你完成了这张拼图！</p>
+                <button id="modalBtn" class="modal-btn">确定</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 游戏状态变量
+        let images = [];
+        let currentImageIndex = 0;
+        let puzzlePieces = [];
+        let pieceSize = { width: 120, height: 120 };
+        const gridCols = 3;
+        const gridRows = 4;
+        const totalPieces = gridCols * gridRows;
+        
+        // DOM元素
+        const fileInput = document.getElementById('fileInput');
+        const puzzleArea = document.getElementById('puzzleArea');
+        const placeholder = document.getElementById('placeholder');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const counter = document.getElementById('counter');
+        const successModal = document.getElementById('successModal');
+        const modalImage = document.getElementById('modalImage');
+        const successMessage = document.getElementById('successMessage');
+        const modalBtn = document.getElementById('modalBtn');
+        const completeOverlay = document.getElementById('completeOverlay');
+        const completeImage = document.getElementById('completeImage');
+        const completeText = document.getElementById('completeText');
+        const continueBtn = document.getElementById('continueBtn');
+        
+        // 拖拽相关变量
+        let draggedPiece = null;
+        let draggedPieceClone = null;
+        let startX = 0;
+        let startY = 0;
+        let pieceStartX = 0;
+        let pieceStartY = 0;
+        
+        // 初始化游戏
+        function initGame() {
+            // 文件选择事件
+            fileInput.addEventListener('change', handleImageUpload);
+            
+            // 导航按钮事件
+            prevBtn.addEventListener('click', () => switchImage(-1));
+            nextBtn.addEventListener('click', () => switchImage(1));
+            
+            // 弹窗按钮事件
+            modalBtn.addEventListener('click', handleModalClose);
+            
+            // 继续按钮事件
+            continueBtn.addEventListener('click', handleContinue);
+        }
+        
+        // 处理图片上传
+        function handleImageUpload(event) {
+            const files = event.target.files;
+            if (files.length === 0) return;
+            
+            images = [];
+            
+            // 读取每张图片
+            Array.from(files).forEach((file, index) => {
+                const reader = new FileReader();
+                
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.src = e.target.result;
+                    
+                    img.onload = function() {
+                        images.push({
+                            src: e.target.result,
+                            element: img,
+                            width: img.width,
+                            height: img.height,
+                            solved: false
+                        });
+                        
+                        // 所有图片加载完成后，渲染第一张
+                        if (images.length === files.length) {
+                            currentImageIndex = 0;
+                            renderPuzzle();
+                            updateControls();
+                        }
+                    };
+                };
+                
+                reader.readAsDataURL(file);
+            });
+        }
+        
+        // 渲染拼图
+        function renderPuzzle() {
+            if (images.length === 0) return;
+            
+            // 隐藏占位符和完成层
+            placeholder.style.display = 'none';
+            completeOverlay.classList.remove('active');
+            
+            // 清空拼图区域
+            puzzleArea.innerHTML = '';
+            
+            const currentImage = images[currentImageIndex];
+            
+            // 创建打乱的拼图块顺序
+            const pieceOrder = Array.from({length: totalPieces}, (_, i) => i);
+            shuffleArray(pieceOrder);
+            
+            puzzlePieces = [];
+            
+            // 创建拼图块
+            for (let row = 0; row < gridRows; row++) {
+                for (let col = 0; col < gridCols; col++) {
+                    const pieceIndex = row * gridCols + col;
+                    const correctPosition = pieceIndex;
+                    const currentPosition = pieceOrder.indexOf(pieceIndex);
+                    
+                    const piece = document.createElement('div');
+                    piece.className = 'puzzle-piece';
+                    piece.dataset.correctPosition = correctPosition;
+                    piece.dataset.currentPosition = currentPosition;
+                    piece.dataset.row = row;
+                    piece.dataset.col = col;
+                    
+                    // 计算背景位置
+                    const bgX = (correctPosition % gridCols) * -pieceSize.width;
+                    const bgY = Math.floor(correctPosition / gridCols) * -pieceSize.height;
+                    
+                    piece.style.backgroundImage = `url('${currentImage.src}')`;
+                    piece.style.backgroundPosition = `${bgX}px ${bgY}px`;
+                    piece.style.width = `${pieceSize.width}px`;
+                    piece.style.height = `${pieceSize.height}px`;
+                    
+                    // 根据打乱后的位置设置实际位置
+                    const displayRow = Math.floor(currentPosition / gridCols);
+                    const displayCol = currentPosition % gridCols;
+                    
+                    piece.style.gridColumn = displayCol + 1;
+                    piece.style.gridRow = displayRow + 1;
+                    
+                    // 添加拖拽事件
+                    piece.addEventListener('mousedown', startDrag);
+                    piece.addEventListener('touchstart', startDragTouch, { passive: false });
+                    
+                    puzzleArea.appendChild(piece);
+                    puzzlePieces.push(piece);
+                }
+            }
+            
+            // 更新计数器
+            counter.textContent = `${currentImageIndex + 1}/${images.length}`;
+        }
+        
+        // 打乱数组函数
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+        
+        // 开始拖拽（鼠标）
+        function startDrag(e) {
+            e.preventDefault();
+            draggedPiece = this;
+            draggedPiece.classList.add('dragging');
+            
+            // 获取鼠标起始位置
+            startX = e.clientX;
+            startY = e.clientY;
+            
+            // 获取拼图块初始位置
+            const rect = draggedPiece.getBoundingClientRect();
+            pieceStartX = rect.left;
+            pieceStartY = rect.top;
+            
+            // 创建拼图块副本用于拖动显示
+            createDragClone(rect);
+            
+            // 添加全局事件监听器
+            document.addEventListener('mousemove', onDrag);
+            document.addEventListener('mouseup', endDrag);
+        }
+        
+        // 开始拖拽（触摸屏）
+        function startDragTouch(e) {
+            e.preventDefault();
+            const touch = e.touches[0];
+            draggedPiece = this;
+            draggedPiece.classList.add('dragging');
+            
+            // 获取触摸起始位置
+            startX = touch.clientX;
+            startY = touch.clientY;
+            
+            // 获取拼图块初始位置
+            const rect = draggedPiece.getBoundingClientRect();
+            pieceStartX = rect.left;
+            pieceStartY = rect.top;
+            
+            // 创建拼图块副本用于拖动显示
+            createDragClone(rect);
+            
+            // 添加全局事件监听器
+            document.addEventListener('touchmove', onDragTouch, { passive: false });
+            document.addEventListener('touchend', endDragTouch);
+        }
+        
+        // 创建拖拽副本
+        function createDragClone(rect) {
+            // 创建副本
+            draggedPieceClone = draggedPiece.cloneNode(true);
+            draggedPieceClone.style.position = 'fixed';
+            draggedPieceClone.style.left = `${rect.left}px`;
+            draggedPieceClone.style.top = `${rect.top}px`;
+            draggedPieceClone.style.width = `${rect.width}px`;
+            draggedPieceClone.style.height = `${rect.height}px`;
+            draggedPieceClone.style.margin = '0';
+            draggedPieceClone.style.pointerEvents = 'none';
+            draggedPieceClone.style.zIndex = '9999';
+            draggedPieceClone.classList.add('dragging');
+            
+            document.body.appendChild(draggedPieceClone);
+            
+            // 隐藏原始拼图块（但保持其位置）
+            draggedPiece.style.opacity = '0.5';
+        }
+        
+        // 拖拽中（鼠标）
+        function onDrag(e) {
+            if (!draggedPiece || !draggedPieceClone) return;
+            
+            // 计算移动距离
+            const deltaX = e.clientX - startX;
+            const deltaY = e.clientY - startY;
+            
+            // 更新副本位置
+            draggedPieceClone.style.left = `${pieceStartX + deltaX}px`;
+            draggedPieceClone.style.top = `${pieceStartY + deltaY}px`;
+        }
+        
+        // 拖拽中（触摸屏）
+        function onDragTouch(e) {
+            if (!draggedPiece || !draggedPieceClone || !e.touches[0]) return;
+            e.preventDefault();
+            
+            const touch = e.touches[0];
+            
+            // 计算移动距离
+            const deltaX = touch.clientX - startX;
+            const deltaY = touch.clientY - startY;
+            
+            // 更新副本位置
+            draggedPieceClone.style.left = `${pieceStartX + deltaX}px`;
+            draggedPieceClone.style.top = `${pieceStartY + deltaY}px`;
+        }
+        
+        // 结束拖拽（鼠标）
+        function endDrag(e) {
+            if (!draggedPiece) return;
+            
+            // 移除事件监听器
+            document.removeEventListener('mousemove', onDrag);
+            document.removeEventListener('mouseup', endDrag);
+            
+            // 计算目标位置
+            const rect = puzzleArea.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            // 找到最近的拼图位置
+            const targetCol = Math.floor(x / pieceSize.width);
+            const targetRow = Math.floor(y / pieceSize.height);
+            
+            // 确保在有效范围内
+            if (targetCol >= 0 && targetCol < gridCols && targetRow >= 0 && targetRow < gridRows) {
+                const targetPosition = targetRow * gridCols + targetCol;
+                swapPieces(draggedPiece.dataset.currentPosition, targetPosition);
+            }
+            
+            // 重置拖拽状态
+            resetDraggedPiece();
+        }
+        
+        // 结束拖拽（触摸屏）
+        function endDragTouch(e) {
+            if (!draggedPiece) return;
+            
+            // 移除事件监听器
+            document.removeEventListener('touchmove', onDragTouch);
+            document.removeEventListener('touchend', endDragTouch);
+            
+            let targetCol, targetRow;
+            
+            if (e.changedTouches && e.changedTouches[0]) {
+                const touch = e.changedTouches[0];
+                const rect = puzzleArea.getBoundingClientRect();
+                const x = touch.clientX - rect.left;
+                const y = touch.clientY - rect.top;
+                
+                // 找到最近的拼图位置
+                targetCol = Math.floor(x / pieceSize.width);
+                targetRow = Math.floor(y / pieceSize.height);
+            } else {
+                // 如果没有触摸结束事件，使用当前位置
+                const rect = puzzleArea.getBoundingClientRect();
+                const pieceRect = draggedPiece.getBoundingClientRect();
+                const x = pieceRect.left + pieceRect.width/2 - rect.left;
+                const y = pieceRect.top + pieceRect.height/2 - rect.top;
+                
+                targetCol = Math.floor(x / pieceSize.width);
+                targetRow = Math.floor(y / pieceSize.height);
+            }
+            
+            // 确保在有效范围内
+            if (targetCol >= 0 && targetCol < gridCols && targetRow >= 0 && targetRow < gridRows) {
+                const targetPosition = targetRow * gridCols + targetCol;
+                swapPieces(draggedPiece.dataset.currentPosition, targetPosition);
+            }
+            
+            // 重置拖拽状态
+            resetDraggedPiece();
+        }
+        
+        // 重置拖拽的拼图块
+        function resetDraggedPiece() {
+            if (draggedPiece) {
+                draggedPiece.classList.remove('dragging');
+                draggedPiece.style.opacity = '1';
+                draggedPiece = null;
+            }
+            
+            if (draggedPieceClone) {
+                document.body.removeChild(draggedPieceClone);
+                draggedPieceClone = null;
+            }
+        }
+        
+        // 交换两个拼图块的位置
+        function swapPieces(fromPosition, toPosition) {
+            // 找到对应的拼图块
+            const fromPiece = puzzlePieces.find(p => p.dataset.currentPosition == fromPosition);
+            const toPiece = puzzlePieces.find(p => p.dataset.currentPosition == toPosition);
+            
+            if (!fromPiece || !toPiece) return;
+            
+            // 交换位置数据
+            [fromPiece.dataset.currentPosition, toPiece.dataset.currentPosition] = 
+            [toPiece.dataset.currentPosition, fromPiece.dataset.currentPosition];
+            
+            // 更新显示位置
+            const fromRow = Math.floor(fromPiece.dataset.currentPosition / gridCols);
+            const fromCol = fromPiece.dataset.currentPosition % gridCols;
+            const toRow = Math.floor(toPiece.dataset.currentPosition / gridCols);
+            const toCol = toPiece.dataset.currentPosition % gridCols;
+            
+            fromPiece.style.gridColumn = fromCol + 1;
+            fromPiece.style.gridRow = fromRow + 1;
+            toPiece.style.gridColumn = toCol + 1;
+            toPiece.style.gridRow = toRow + 1;
+            
+            // 检查是否完成拼图
+            checkPuzzleComplete();
+        }
+        
+        // 检查拼图是否完成
+        function checkPuzzleComplete() {
+            const isComplete = puzzlePieces.every(piece => {
+                return piece.dataset.currentPosition == piece.dataset.correctPosition;
+            });
+            
+            if (isComplete && !images[currentImageIndex].solved) {
+                images[currentImageIndex].solved = true;
+                showSuccessModal();
+            }
+            
+            return isComplete;
+        }
+        
+        // 显示成功弹窗
+        function showSuccessModal() {
+            const currentImage = images[currentImageIndex];
+            modalImage.src = currentImage.src;
+            
+            // 检查是否所有图片都完成了
+            const allSolved = images.every(img => img.solved);
+            
+            if (allSolved) {
+                successMessage.textContent = "🎊 真棒！挑战成功啦！🎊 你已完成了所有拼图！";
+            } else {
+                successMessage.textContent = `恭喜你完成了第${currentImageIndex + 1}张拼图！${images.length - (currentImageIndex + 1)}张图片等待挑战！`;
+            }
+            
+            successModal.classList.add('active');
+        }
+        
+        // 处理弹窗关闭
+        function handleModalClose() {
+            successModal.classList.remove('active');
+            
+            // 展示拼图完成后的完整图片
+            showCompleteImage();
+        }
+        
+        // 显示拼图完成后的完整图片
+        function showCompleteImage() {
+            const currentImage = images[currentImageIndex];
+            completeImage.src = currentImage.src;
+            
+            // 检查是否所有图片都完成了
+            const allSolved = images.every(img => img.solved);
+            
+            if (allSolved) {
+                completeText.textContent = "🎊 恭喜！所有拼图已完成！🎊";
+            } else {
+                completeText.textContent = `第${currentImageIndex + 1}张拼图完成！`;
+            }
+            
+            // 显示完成层
+            completeOverlay.classList.add('active');
+            
+            // 更新继续按钮文本
+            if (allSolved) {
+                continueBtn.textContent = "重新开始";
+            } else {
+                continueBtn.textContent = "继续下一张";
+            }
+        }
+        
+        // 处理继续按钮点击
+        function handleContinue() {
+            // 隐藏完成层
+            completeOverlay.classList.remove('active');
+            
+            // 检查是否所有图片都完成了
+            const allSolved = images.every(img => img.solved);
+            
+            if (allSolved) {
+                // 所有图片完成，重新开始
+                currentImageIndex = 0;
+                // 重置所有图片为未完成状态
+                images.forEach(img => img.solved = false);
+                renderPuzzle();
+                updateControls();
+            } else {
+                // 切换到下一张未完成的图片
+                const nextUnsolvedIndex = images.findIndex(img => !img.solved);
+                
+                if (nextUnsolvedIndex !== -1) {
+                    // 切换到下一张未完成的图片
+                    currentImageIndex = nextUnsolvedIndex;
+                    renderPuzzle();
+                    updateControls();
+                }
+            }
+        }
+        
+        // 切换图片
+        function switchImage(direction) {
+            const newIndex = currentImageIndex + direction;
+            
+            // 确保索引在有效范围内
+            if (newIndex >= 0 && newIndex < images.length) {
+                currentImageIndex = newIndex;
+                renderPuzzle();
+                updateControls();
+            }
+        }
+        
+        // 更新控制按钮状态
+        function updateControls() {
+            prevBtn.disabled = currentImageIndex === 0;
+            nextBtn.disabled = currentImageIndex === images.length - 1;
+            
+            if (images.length > 0) {
+                counter.textContent = `${currentImageIndex + 1}/${images.length}`;
+            } else {
+                counter.textContent = '0/0';
+            }
+        }
+        
+        // 页面加载完成后初始化游戏
+        window.addEventListener('DOMContentLoaded', initGame);
+    </script>
+</body>
+</html>
+```
+
+## 主要修复点
+
+1. **拖拽跟随问题**：
+   - 创建了一个拼图块的副本 (`draggedPieceClone`) 用于跟随鼠标/触摸移动
+   - 原始拼图块透明度降低到0.5，但仍保持在原位置
+   - 副本使用`fixed`定位，跟随鼠标移动
+
+2. **优化拖拽体验**：
+   - 拖拽时副本有更高的`z-index`，确保在最上层显示
+   - 拖拽时副本有更明显的阴影效果
+   - 拖拽结束时正确移除副本
+
+3. **保持原有功能**：
+   - 所有拼图功能保持不变
+   - 成功弹窗和完整图片展示功能正常
+   - 图片切换和计数器功能正常
+
+现在拖拽拼图块时，会有一个跟随鼠标移动的副本，让用户清楚地看到自己正在拖拽哪个拼图块，解决了拖拽时图片消失的问题。
